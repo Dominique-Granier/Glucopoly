@@ -1,0 +1,549 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <title>Parcours du glucose</title>
+  <style>
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+      background: #f5f5f5;
+      display: flex;
+      height: 100vh;
+    }
+
+    /* ÉCRAN D’INTRO PLEIN ÉCRAN VISUEL */
+    #intro-screen {
+      position: fixed;
+      inset: 0;
+      z-index: 9999;
+      background: black;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+    }
+
+    #intro-screen video {
+      width: 100%;
+      height: 100%;
+      object-fit: cover; /* remplit l'écran sans déformation visible */
+    }
+
+    #start-btn {
+      position: absolute;
+      bottom: 5%;
+      padding: 14px 22px;
+      font-size: 1.2rem;
+      border: none;
+      border-radius: 8px;
+      background: rgba(0,0,0,0.6);
+      color: white;
+      cursor: pointer;
+      backdrop-filter: blur(4px);
+    }
+
+    /* Colonne gauche : plateau */
+    #board-wrapper {
+      flex: 2;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      position: relative;
+      overflow: hidden;
+    }
+
+    #board {
+      position: relative;
+      width: 700px;
+      max-width: 95%;
+      border: 1px solid #ccc;
+      background: #fff;
+    }
+
+    #board img#body {
+      width: 100%;
+      display: block;
+    }
+
+    /* Zones de dépôt sur les cases texte */
+    .drop-zone {
+      position: absolute;
+      border: 2px dashed rgba(0,0,0,0.25);
+      border-radius: 2px;
+      box-sizing: border-box;
+      pointer-events: auto;
+    }
+
+    .drop-zone.highlight {
+      border-color: #0070ff;
+      box-shadow: 0 0 6px rgba(0,112,255,0.7);
+    }
+
+    /* Colonne droite : pièces + commentaires */
+    #side-panel {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      padding: 12px;
+      gap: 12px;
+      box-sizing: border-box;
+    }
+
+    #tokens {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      align-items: center;
+    }
+
+    .token {
+      width: 70px;
+      cursor: grab;
+      user-select: none;
+      transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+
+    .token.dragging {
+      opacity: 0.7;
+    }
+
+    /* Sélection tactile */
+    .token.selected {
+      transform: scale(1.05);
+      box-shadow: 0 0 8px rgba(0,112,255,0.7);
+    }
+
+    #message {
+      flex: 1;
+      background: #fff;
+      border-radius: 8px;
+      padding: 12px 14px;
+      border: 1px solid #ccc;
+      overflow-y: auto;
+    }
+
+    #message h2 {
+      margin: 0 0 6px;
+      font-size: 1.1rem;
+    }
+    #message p {
+      margin: 0 0 4px;
+      font-size: 0.95rem;
+    }
+
+    .hint {
+      font-size: 0.8rem;
+      color: #666;
+      margin-top: 6px;
+    }
+
+    /* Image d’illustration dans la zone de message */
+    #message img.message-illustration {
+      max-width: 100%;
+      height: auto;
+      display: block;
+      margin: 8px 0;
+      border-radius: 6px;
+    }
+
+    /* Position absolue des jetons sur le board quand déposés */
+    .token.on-board {
+      position: absolute;
+      z-index: 10;
+      cursor: grab;
+    }
+  </style>
+</head>
+<body>
+
+  <!-- ÉCRAN D'INTRODUCTION AVEC VIDÉO LOCALE PLEIN ÉCRAN -->
+  <div id="intro-screen">
+    <video id="intro-video" autoplay muted playsinline>
+      <source src="intro.mp4" type="video/mp4" />
+      Votre navigateur ne supporte pas la vidéo HTML5.
+    </video>
+
+    <button id="start-btn">Lancer l’activité</button>
+  </div>
+
+  <!-- Plateau avec le corps -->
+  <div id="board-wrapper">
+    <div id="board">
+      <img id="body" src="Diab2.png" alt="Parcours du glucose" />
+
+      <!-- Œil (rétine) -->
+      <div class="drop-zone" id="zone-oeil"
+           data-name="Œil (rétine)"
+           data-type="simple"
+           data-message="Rétinopathie."
+           data-img="oeil-retinopathie.png"
+           style="left: 0%; top: 10%; width: 18%; height: 8%;"
+           data-targetx="32" data-targety="16"></div>
+
+      <!-- Cerveau -->
+      <div class="drop-zone" id="zone-cerveau"
+           data-name="Cerveau"
+           data-type="simple"
+           data-message="AVC."
+           data-img="cerveau-avc.png"
+           style="right: 9%; top: 5%; width: 20%; height: 8%;"
+           data-targetx="57" data-targety="10"></div>
+
+      <!-- Cœur -->
+      <div class="drop-zone" id="zone-coeur"
+           data-name="Cœur"
+           data-type="simple"
+           data-message="Infarctus."
+           data-img="coeur-infarctus.png"
+           style="left: 24%; top: 30%; width: 12%; height: 6%;"
+           data-targetx="52" data-targety="34"></div>
+
+      <!-- Foie (INSULINE + G) -->
+      <div class="drop-zone" id="zone-foie"
+           data-name="Foie"
+           data-type="double"
+           data-message="Stockage du glucose sous forme de glycogène (glycogénèse)."
+           data-img="foie-glycogenese.png"
+           style="left: 18%; top: 41%; width: 10%; height: 7%;"
+           data-targetx="50" data-targety="46"></div>
+
+      <!-- Intestin -->
+      <div class="drop-zone" id="zone-intestin"
+           data-name="Intestin"
+           data-type="simple"
+           data-message="Passage du glucose dans le sang."
+           data-img="intestin-passage.png"
+           style="left: 15%; top: 57%; width: 13%; height: 7%;"
+           data-targetx="52" data-targety="57"></div>
+
+      <!-- Circulation sanguine -->
+      <div class="drop-zone" id="zone-circulation"
+           data-name="Circulation sanguine"
+           data-type="simple"
+           data-message="Production d’insuline par le pancréas."
+           data-img="circulation-pancreas.png"
+           style="right: 6%; top: 18%; width: 17%; height: 10%;"
+           data-targetx="64" data-targety="40"></div>
+
+      <!-- MUSCLE (INSULINE + G) -->
+      <div class="drop-zone" id="zone-muscle"
+           data-name="Muscle"
+           data-type="double"
+           data-message="Passage du glucose dans le muscle : source d’énergie."
+           data-img="muscle-energie.png"
+           style="right: 9%; top: 33%; width: 13%; height: 6%;"
+           data-targetx="71" data-targety="36"></div>
+
+      <!-- Estomac -->
+      <div class="drop-zone" id="zone-estomac"
+           data-name="Estomac"
+           data-type="simple"
+           data-message="Digestion des glucides."
+           data-img="estomac-digestion.png"
+           style="right: 7%; top: 44%; width: 15%; height: 6%;"
+           data-targetx="58" data-targety="43"></div>
+
+      <!-- Reins -->
+      <div class="drop-zone" id="zone-reins"
+           data-name="Reins"
+           data-type="simple"
+           data-message="Atteinte rénale : risque de néphropathie diabétique pouvant évoluer vers une insuffisance rénale."
+           data-img="reins-insuffisance-renale.png"
+           style="left: 60%; top: 33%; width: 16%; height: 9%;"
+           data-targetx="65" data-targety="37"></div>
+
+
+      <!-- Pancréas -->
+      <div class="drop-zone" id="zone-pancreas"
+           data-name="Pancréas"
+           data-type="simple"
+           data-message="Production d’insuline."
+           data-img="pancreas-insuline.png"
+           style="right: 7%; top: 57%; width: 15%; height: 7%;"
+           data-targetx="59" data-targety="51"></div>
+
+      <!-- Cellules adipeuses -->
+      <div class="drop-zone" id="zone-adipose"
+           data-name="Cellules adipeuses"
+           data-type="double"
+           data-message="Stockage du glucose sous forme de graisse."
+           data-img="adipose-stockage.png"
+           style="right: 0%; top: 74%; width: 29%; height: 6%;"
+           data-targetx="60" data-targety="61"></div>
+
+      <!-- Pieds -->
+      <div class="drop-zone" id="zone-pieds"
+           data-name="Pieds"
+           data-type="simple"
+           data-message="Plaies, infection, risque de pied diabétique."
+           data-img="pieds-plaies.png"
+           style="right: 10%; top: 87%; width: 11%; height: 7%;"
+           data-targetx="55" data-targety="90"></div>
+    </div>
+  </div>
+
+  <!-- Panneau droit : pièces + commentaires -->
+  <div id="side-panel">
+    <div id="tokens">
+      <img id="token-glucose" class="token" src="glucose.png" alt="Glucose"
+           draggable="true" data-token="glucose" />
+      <img id="token-insuline" class="token" src="cle-insuline.png" alt="Insuline"
+           draggable="true" data-token="insuline" />
+      <div class="hint">
+        Glisse <strong>G</strong> sur les cases pour voir les effets / complications.<br/>
+        Sur <strong>Muscle</strong>, <strong>Foie</strong> et <strong>Cellules adipeuses</strong>, il faut la clé INSULINE + le G.
+      </div>
+    </div>
+
+    <div id="message">
+      <h2>Parcours du glucose</h2>
+      <p>Déplace l’hexagone <strong>G</strong> (glucose) et la clé <strong>INSULINE</strong> sur les différentes cases :</p>
+      <ul>
+        <li>Œil : rétinopathie</li>
+        <li>Cerveau : AVC</li>
+        <li>Cœur : infarctus</li>
+        <li>Cellules adipeuses + INSULINE + G : stockage</li>
+        <li>Intestin : passage dans le sang</li>
+        <li>Estomac : digestion</li>
+        <li>Pieds : plaies, infection</li>
+        <li>Circulation sanguine : production d’insuline</li>
+        <li>Muscle + INSULINE + G : énergie pour le muscle</li>
+        <li>Foie + INSULINE + G : stockage (glycogénèse)</li>
+        <li>Reins : insuffisance rénale (néphropathie diabétique)</li>
+
+      </ul>
+    </div
+  </div>
+
+  <script>
+    const board = document.getElementById('board');
+    const zones = Array.from(document.querySelectorAll('.drop-zone'));
+    const messageBox = document.getElementById('message');
+
+    const tokens = {
+      glucose: document.getElementById('token-glucose'),
+      insuline: document.getElementById('token-insuline')
+    };
+
+    const introScreen = document.getElementById('intro-screen');
+    const startBtn    = document.getElementById('start-btn');
+    const introVideo  = document.getElementById('intro-video');
+
+    startBtn.addEventListener('click', () => {
+      if (introVideo && !introVideo.paused) {
+        introVideo.pause();
+      }
+      introScreen.style.display = 'none';
+    });
+
+    const tokenContainer = document.getElementById('tokens');
+
+    const tokenLocation = {
+      glucose: null,
+      insuline: null
+    };
+
+    // Détection appareil tactile
+    const isTouch =
+      'ontouchstart' in window ||
+      navigator.maxTouchPoints > 0 ||
+      navigator.msMaxTouchPoints > 0;
+
+    let selectedTokenType = null; // pour le mode tactile
+
+    // --- FONCTION COMMUNE DE PLACEMENT SUR UNE ZONE ---
+    function placeTokenOnZone(tokenType, zone) {
+      const token = tokens[tokenType];
+      if (!token) return;
+
+      const boardRect = board.getBoundingClientRect();
+
+      if (token.parentElement !== board) {
+        board.appendChild(token);
+      }
+
+      const tx = zone.dataset.targetx;
+      const ty = zone.dataset.targety;
+      let x, y;
+
+      if (tx !== undefined && ty !== undefined) {
+        const pctX = parseFloat(tx) / 100;
+        const pctY = parseFloat(ty) / 100;
+        x = boardRect.width * pctX;
+        y = boardRect.height * pctY;
+      } else {
+        const zoneRect = zone.getBoundingClientRect();
+        x = zoneRect.left - boardRect.left + zoneRect.width / 2;
+        y = zoneRect.top - boardRect.top + zoneRect.height / 2;
+      }
+
+      token.classList.add('on-board');
+      token.style.left = (x - token.width / 2) + 'px';
+      token.style.top  = (y - token.height / 2) + 'px';
+
+      tokenLocation[tokenType] = zone.id;
+
+      checkZoneLogic(zone);
+    }
+
+    // --- DRAG & DROP (MODE SOURIS / ORDINATEUR) ---
+    if (!isTouch) {
+      Object.values(tokens).forEach(token => {
+        token.addEventListener('dragstart', (e) => {
+          token.classList.add('dragging');
+          e.dataTransfer.setData('text/plain', token.dataset.token);
+        });
+        token.addEventListener('dragend', () => {
+          token.classList.remove('dragging');
+        });
+      });
+
+      zones.forEach(zone => {
+        zone.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          zone.classList.add('highlight');
+        });
+
+        zone.addEventListener('dragleave', () => {
+          zone.classList.remove('highlight');
+        });
+
+        zone.addEventListener('drop', (e) => {
+          e.preventDefault();
+          zone.classList.remove('highlight');
+
+          const tokenType = e.dataTransfer.getData('text/plain');
+          if (!tokenType) return;
+
+          placeTokenOnZone(tokenType, zone);
+        });
+      });
+
+      document.getElementById('side-panel').addEventListener('dragover', (e) => {
+        e.preventDefault();
+      });
+
+      document.getElementById('side-panel').addEventListener('drop', (e) => {
+        e.preventDefault();
+        const tokenType = e.dataTransfer.getData('text/plain');
+        const token = tokens[tokenType];
+        if (!token) return;
+
+        token.classList.remove('on-board');
+        token.style.left = '';
+        token.style.top  = '';
+        tokenContainer.appendChild(token);
+        tokenLocation[tokenType] = null;
+      });
+    }
+
+    // --- MODE TACTILE (TAP & PLACE) ---
+    if (isTouch) {
+      // désactiver drag natif sur mobile
+      Object.values(tokens).forEach(token => {
+        token.removeAttribute('draggable');
+        token.style.cursor = 'pointer';
+
+        token.addEventListener('click', () => {
+          const tokenType = token.dataset.token;
+
+          if (selectedTokenType === tokenType) {
+            // désélection
+            selectedTokenType = null;
+            token.classList.remove('selected');
+          } else {
+            // sélection ce jeton, désélectionne l’autre
+            selectedTokenType = tokenType;
+            Object.values(tokens).forEach(t => t.classList.remove('selected'));
+            token.classList.add('selected');
+          }
+        });
+      });
+
+      zones.forEach(zone => {
+        zone.addEventListener('click', () => {
+          if (!selectedTokenType) return;
+          placeTokenOnZone(selectedTokenType, zone);
+        });
+      });
+
+      // Tap sur le panneau droit -> désélectionner les jetons
+      document.getElementById('side-panel').addEventListener('click', (e) => {
+        // éviter de déclencher sur un clic direct sur un jeton
+        if (e.target.classList.contains('token')) return;
+        selectedTokenType = null;
+        Object.values(tokens).forEach(t => t.classList.remove('selected'));
+      });
+    }
+
+    // Affichage message + image éventuelle
+    function showMessage(title, text, imgName = null, extra = '') {
+      let html = `
+        <h2>${title}</h2>
+        <p>${text}</p>
+      `;
+
+      if (imgName) {
+        html += `
+          <img src="${imgName}" alt="${title}" class="message-illustration" />
+        `;
+      }
+
+      if (extra) {
+        html += `<p class="hint">${extra}</p>`;
+      }
+
+      messageBox.innerHTML = html;
+    }
+
+    function checkZoneLogic(zone) {
+      const id = zone.id;
+      const type = zone.dataset.type;
+      const name = zone.dataset.name;
+      const message = zone.dataset.message;
+      const imgName = zone.dataset.img || null;
+
+      if (type === 'simple') {
+        if (tokenLocation.glucose === id) {
+          if (id === 'zone-circulation') {
+            showMessage("Circulation sanguine",
+                        "Va augmenter la production d’insuline par le pancréas.",
+                        imgName);
+          } else {
+            showMessage(name, message, imgName);
+          }
+        } else {
+          showMessage(name, "Ici, c’est le glucose (G) qui agit.", imgName);
+        }
+      }
+
+      if (type === 'double') {
+        const hasG = tokenLocation.glucose === id;
+        const hasI = tokenLocation.insuline === id;
+
+        if (hasG && hasI) {
+          showMessage(name, message, imgName);
+        } else if (!hasG && !hasI) {
+          showMessage(
+            name,
+            "Il faut la clé INSULINE et le glucose (G) sur cette case.",
+            imgName
+          );
+        } else if (!hasG) {
+          showMessage(
+            name,
+            "Il manque encore le glucose (G) pour compléter l’action.",
+            imgName
+          );
+        } else if (!hasI) {
+          showMessage(
+            name,
+            "Il manque la clé INSULINE pour ouvrir la porte au glucose.",
+            imgName
+          );
+        }
+      }
+    }
+  </script>
+</body>
+</html>
